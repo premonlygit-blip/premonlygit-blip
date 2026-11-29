@@ -194,34 +194,130 @@
     });
   });
 
-  /* ---- intro video: YouTube privacy-enhanced embed. Default = loads only after the visitor presses play
-         (nothing is requested from YouTube before that). Set video.autoplayOnLoad:true in site-config.js to
-         attempt muted autoplay on load instead (see OWNER_CONFIRMATION_REQUIRED.md: consent trade-off). ---- */
+  /* ---- videos: YouTube privacy-enhanced embeds.
+         Intro video (data-intro): with site-config video.autoplayOnLoad:true it loads as the visitor scrolls near it and
+         starts muted, with no play step; otherwise it loads only after a click.
+         Every other video (e.g. the Reused Content appeal video) always loads only after the visitor presses play,
+         so nothing is requested from YouTube for it before that. ---- */
   $$('[data-video]').forEach(function (box) {
     var id = box.getAttribute('data-id') || '';
     var V = C.video || {};
     var frame = $('.video-frame', box), poster = $('[data-video-poster]', box);
     var noteClick = $('[data-video-note-click]', box), noteAuto = $('[data-video-note-auto]', box);
     if (!frame || !poster || !/^[\w-]{11}$/.test(id)) return;
-    var auto = V.autoplayOnLoad === true;
-    if (auto && noteClick && noteAuto) { noteClick.hidden = true; noteAuto.hidden = false; }
+    var intro = box.hasAttribute('data-intro');
+    var auto = intro && V.autoplayOnLoad === true;
+    var title = box.getAttribute('data-title') || 'Video';
+    if (auto) {
+      box.classList.add('is-auto');
+      if (noteClick && noteAuto) { noteClick.hidden = true; noteAuto.hidden = false; }
+      var pimg = $('img', poster), ap = box.getAttribute('data-auto-poster');
+      if (pimg && ap) pimg.src = ap;                       // same poster without the play button: nothing to press
+      poster.setAttribute('aria-label', 'The ' + title + ' video is loading. Watch on YouTube');
+    }
     var loaded = false;
     function load() {
       if (loaded) return; loaded = true;
       var f = document.createElement('iframe');
-      f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&mute=1&playsinline=1&controls=1&loop=1&playlist=' + id + '&rel=0';
-      f.title = 'Premonly introduction video';
+      var q = intro ? 'autoplay=1&mute=1&playsinline=1&controls=1&loop=1&playlist=' + id + '&rel=0'
+                    : 'autoplay=1&playsinline=1&controls=1&rel=0';
+      f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?' + q;
+      f.title = title + ' video';
       f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-      f.setAttribute('allowfullscreen', '');
       f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
       frame.appendChild(f);   // poster stays underneath as the fallback if the player cannot load
     }
     poster.addEventListener('click', function (e) { e.preventDefault(); load(); });
     if (auto) {
       if ('IntersectionObserver' in window) {
-        var io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { io.disconnect(); load(); } }, { rootMargin: '200px' });
+        var io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { io.disconnect(); load(); } }, { rootMargin: '150px' });
         io.observe(frame);
       } else load();
     }
   });
+
+  /* ---- premium motion layer (all of it is optional polish; the site is complete without it) ---- */
+  var finePointer = !!(window.matchMedia && window.matchMedia('(hover:hover) and (pointer:fine)').matches);
+  var motionOK = !reduceMq.matches;
+
+  // header: deepen on scroll + reading-progress line
+  (function () {
+    var hdr = $('.site-header'); if (!hdr) return;
+    var bar = null, ticking = false;
+    if (motionOK) { bar = document.createElement('span'); bar.className = 'scroll-progress'; bar.setAttribute('aria-hidden', 'true'); hdr.appendChild(bar); }
+    function upd() {
+      ticking = false;
+      var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+      hdr.classList.toggle('is-scrolled', y > 8);
+      if (bar) { var h = document.documentElement.scrollHeight - window.innerHeight; bar.style.setProperty('--sp', h > 0 ? Math.min(1, y / h).toFixed(4) : 0); }
+    }
+    window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(upd); } }, { passive: true });
+    upd();
+  })();
+
+  // scroll reveal: sections and cards ease in once as they enter the viewport
+  (function () {
+    if (!motionOK || !('IntersectionObserver' in window)) return;
+    var sel = '.sec-head,.page-head .wrap>*,.card,.step,.panel,.t-step,.callout,.official-warning,.final-card,.video-wrap,.featured-card,.mini-row,' +
+              'details.faq,.trust li,.disclaimer-bar,.vouch,.review-group>h2,.review-group>p,.review-grid .t-card,.home-reviews .t-card';
+    var els = $$(sel).filter(function (el) { return !el.closest('.hero') && !el.closest('.vouch-track') && !el.closest('.featured-card .fs-video') ; });
+    if (!els.length) return;
+    document.documentElement.classList.add('rv');
+    var counts = new Map();
+    els.forEach(function (el) {
+      var p = el.parentElement, n = counts.get(p) || 0; counts.set(p, n + 1);
+      el.style.setProperty('--rd', Math.min(n, 5) * 80 + 'ms');
+      el.classList.add('reveal');
+    });
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        var el = en.target; io.unobserve(el); el.classList.add('is-in');
+        setTimeout(function () { el.classList.remove('reveal', 'is-in'); el.style.removeProperty('--rd'); }, 1300);   // hand transitions back to hover styles
+      });
+    }, { threshold: 0.12, rootMargin: '0px 0px -6% 0px' });
+    els.forEach(function (el) { io.observe(el); });
+    var showAll = function () { els.forEach(function (el) { el.classList.add('is-in'); }); };
+    window.addEventListener('beforeprint', showAll);
+    setTimeout(function () {     // safety net: never leave content hidden if observation is throttled
+      els.forEach(function (el) { var r = el.getBoundingClientRect(); if (r.top < window.innerHeight && r.bottom > 0) el.classList.add('is-in'); });
+    }, 3500);
+  })();
+
+  // cursor spotlight on cards (fine pointers only)
+  (function () {
+    if (!finePointer || !motionOK) return;
+    var cards = $$('.card,.step,.t-card,.panel').filter(function (el) { return !el.closest('.vouch-track'); });
+    cards.forEach(function (el) { el.classList.add('spot'); });
+    document.addEventListener('pointermove', function (e) {
+      var el = e.target.closest && e.target.closest('.spot'); if (!el) return;
+      var r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', (e.clientX - r.left) + 'px'); el.style.setProperty('--my', (e.clientY - r.top) + 'px');
+    }, { passive: true });
+  })();
+
+  // hero phone: 3D tilt that follows the mouse (fine pointers only), with parallax on the quote card and a moving glare
+  (function () {
+    if (!finePointer || !motionOK) return;
+    $$('[data-tilt]').forEach(function (el) {
+      var host = el.closest('.hero') || el, tx = 0, ty = 0, cx = 0, cy = 0, raf = null;
+      function paint() {
+        el.style.setProperty('--px', cx.toFixed(3)); el.style.setProperty('--py', cy.toFixed(3));
+        el.style.setProperty('--ry', (cx * 15).toFixed(2) + 'deg'); el.style.setProperty('--rx', (-cy * 11).toFixed(2) + 'deg');
+        el.style.setProperty('--gx', ((cx + 1) * 50).toFixed(1) + '%'); el.style.setProperty('--gy', ((cy + 1) * 40).toFixed(1) + '%');
+      }
+      function frame() {
+        cx += (tx - cx) * 0.11; cy += (ty - cy) * 0.11; paint();
+        if (Math.abs(tx - cx) > 0.002 || Math.abs(ty - cy) > 0.002) raf = requestAnimationFrame(frame); else raf = null;
+      }
+      function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+      host.addEventListener('pointermove', function (e) {
+        var r = el.getBoundingClientRect();
+        tx = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width * 0.95)));
+        ty = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height * 0.7)));
+        kick();
+      }, { passive: true });
+      host.addEventListener('pointerleave', function () { tx = 0; ty = 0; kick(); });
+    });
+  })();
 })();

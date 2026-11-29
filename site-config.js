@@ -7,10 +7,10 @@ window.PREMONLY_SITE = {
   startingPrice: { amount: 350, currency: "USD", confirmed: true },
   // OWNER TO CONFIRM: member count shown on the About page and footer CTA.
   community: { members: 3000, confirmed: true },
-  // Intro video (YouTube privacy-enhanced embed). autoplayOnLoad:false = the player loads only after the visitor
-  // presses play (nothing is requested from YouTube before that). true = attempt muted autoplay on load; before
-  // enabling, review the consent trade-off in OWNER_CONFIRMATION_REQUIRED.md and the Privacy/Cookie pages.
-  video: { autoplayOnLoad: false },
+  // Intro video (YouTube privacy-enhanced embed). autoplayOnLoad:true = the player loads as the visitor scrolls
+  // to it and starts muted on its own, with no play button. false = it loads only after the visitor presses play
+  // (nothing is requested from YouTube before that). See OWNER_CONFIRMATION_REQUIRED.md (consent trade-off).
+  video: { autoplayOnLoad: true },
   // Optional site-wide notice (off by default). Use only for confirmed, current information.
   notice: { enabled: false, text: "", linkText: "", url: "" }
 };
