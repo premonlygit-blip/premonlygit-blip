@@ -78,7 +78,7 @@
     var closeLb = function () { dlg.close(); };
     $('.lb-close', dlg).addEventListener('click', closeLb);
     dlg.addEventListener('click', function (e) { if (e.target === dlg) closeLb(); });
-    dlg.addEventListener('close', function () { img.removeAttribute('src'); if (lastFocus) lastFocus.focus(); });
+    dlg.addEventListener('close', function () { img.removeAttribute('src'); if (lastFocus) lastFocus.focus({ preventScroll: true }); });
   } else {
     // very old browsers: open the screenshot itself
     $$('[data-shot]').forEach(function (b) {
@@ -98,4 +98,130 @@
     var h = (location.hash || '').replace('#', '');
     if (h && groups.some(function (g) { return g.getAttribute('data-group') === h; })) apply(h);
   }
+
+  /* ---- carousels: hero phone (class toggle) and customer-vouch slideshow (scroll-snap) ---- */
+  var reduceMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false, addEventListener: function () {} };
+  var INTERVAL = 7000;
+
+  function makeCarousel(root, count, go, current) {
+    var prev = $('[data-prev]', root), next = $('[data-next]', root), tog = $('[data-toggle]', root);
+    var dots = $$('.cdots button', root);
+    var userPaused = false, hover = false, focus = false, visible = true, timer = null;
+
+    function setDots(i) { dots.forEach(function (d, k) { if (k === i) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current'); }); }
+    function show(i, manual) {
+      i = (i + count) % count; go(i); setDots(i);
+      if (manual) restart();
+    }
+    function shouldRun() { return !reduceMq.matches && !userPaused && !hover && !focus && visible && !document.hidden; }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } }
+    function start() { stop(); if (shouldRun()) timer = setInterval(function () { show(current() + 1); }, INTERVAL); }
+    function restart() { start(); }
+
+    if (prev) prev.addEventListener('click', function () { show(current() - 1, true); });
+    if (next) next.addEventListener('click', function () { show(current() + 1, true); });
+    dots.forEach(function (d, k) { d.addEventListener('click', function () { show(k, true); }); });
+
+    function syncToggle() {
+      if (!tog) return;
+      tog.hidden = reduceMq.matches;                         // no auto-advance at all when the visitor prefers reduced motion
+      var label = root.getAttribute('data-carousel') === 'phone' ? 'automatic rotation' : 'automatic slideshow';
+      tog.setAttribute('aria-pressed', String(userPaused));
+      tog.setAttribute('aria-label', (userPaused ? 'Resume ' : 'Pause ') + label);
+      root.classList.toggle('is-paused', userPaused);
+    }
+    if (tog) tog.addEventListener('click', function () { userPaused = !userPaused; syncToggle(); start(); });
+    syncToggle();
+
+    root.addEventListener('mouseenter', function () { hover = true; stop(); });
+    root.addEventListener('mouseleave', function () { hover = false; start(); });
+    root.addEventListener('focusin', function () { focus = true; stop(); });
+    root.addEventListener('focusout', function () { focus = false; start(); });
+    document.addEventListener('visibilitychange', start);
+    if (reduceMq.addEventListener) reduceMq.addEventListener('change', function () { syncToggle(); start(); });
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (en) { visible = en[0].isIntersecting; start(); }, { threshold: 0.25 }).observe(root);
+    }
+    start();
+    return { show: show, setDots: setDots };
+  }
+
+  // --- hero phone
+  $$('[data-carousel="phone"]').forEach(function (root) {
+    var shots = $$('.ph-slides [data-slide]', root), quotes = $$('.ph-quotes [data-slide]', root), idx = 0;
+    var c = makeCarousel(root, shots.length, function (i) {
+      idx = i;
+      shots.forEach(function (el, k) { el.classList.toggle('is-active', k === i); });
+      quotes.forEach(function (el, k) { el.classList.toggle('is-active', k === i); });
+    }, function () { return idx; });
+    // touch swipe on the phone (horizontal only; vertical page scrolling is untouched)
+    var sx = null, sy = null, ph = $('.phone', root);
+    if (ph) {
+      ph.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+      ph.addEventListener('touchend', function (e) {
+        if (sx === null) return;
+        var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) c.show(idx + (dx < 0 ? 1 : -1), true);
+      }, { passive: true });
+    }
+  });
+
+  // --- vouch slideshow (native scroll-snap = native touch swipe; buttons/keys/dots scroll the strip only)
+  $$('[data-carousel="vouch"]').forEach(function (root) {
+    var vp = $('.vouch-viewport', root), cards = $$('.vouch-track > .t-card', root), countEl = $('[data-count]', root), idx = 0;
+    var pad = function () { return parseFloat(getComputedStyle(vp).paddingLeft) || 0; };
+    function maxLeft() { return vp.scrollWidth - vp.clientWidth; }
+    function setIdx(i) { idx = i; if (countEl) countEl.textContent = (i + 1) + ' / ' + cards.length; }
+    var c = makeCarousel(root, cards.length, function (i) {
+      setIdx(i);
+      var left = Math.min(Math.max(cards[i].offsetLeft - pad(), 0), maxLeft());
+      vp.scrollTo({ left: left, behavior: reduceMq.matches ? 'auto' : 'smooth' });
+    }, function () { return idx; });
+    var raf = null;
+    vp.addEventListener('scroll', function () {
+      if (raf) return;
+      raf = requestAnimationFrame(function () {
+        raf = null;
+        var best = 0, bd = Infinity, sl = vp.scrollLeft;
+        if (sl >= maxLeft() - 2) best = cards.length - 1;
+        else cards.forEach(function (cd, k) { var d = Math.abs(cd.offsetLeft - pad() - sl); if (d < bd) { bd = d; best = k; } });
+        if (best !== idx) { setIdx(best); c.setDots(best); }
+      });
+    }, { passive: true });
+    vp.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowRight' && idx < cards.length - 1) { e.preventDefault(); c.show(idx + 1, true); }
+      else if (e.key === 'ArrowLeft' && idx > 0) { e.preventDefault(); c.show(idx - 1, true); }
+    });
+  });
+
+  /* ---- intro video: YouTube privacy-enhanced embed. Default = loads only after the visitor presses play
+         (nothing is requested from YouTube before that). Set video.autoplayOnLoad:true in site-config.js to
+         attempt muted autoplay on load instead (see OWNER_CONFIRMATION_REQUIRED.md: consent trade-off). ---- */
+  $$('[data-video]').forEach(function (box) {
+    var id = box.getAttribute('data-id') || '';
+    var V = C.video || {};
+    var frame = $('.video-frame', box), poster = $('[data-video-poster]', box);
+    var noteClick = $('[data-video-note-click]', box), noteAuto = $('[data-video-note-auto]', box);
+    if (!frame || !poster || !/^[\w-]{11}$/.test(id)) return;
+    var auto = V.autoplayOnLoad === true;
+    if (auto && noteClick && noteAuto) { noteClick.hidden = true; noteAuto.hidden = false; }
+    var loaded = false;
+    function load() {
+      if (loaded) return; loaded = true;
+      var f = document.createElement('iframe');
+      f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&mute=1&playsinline=1&controls=1&loop=1&playlist=' + id + '&rel=0';
+      f.title = 'Premonly introduction video';
+      f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      f.setAttribute('allowfullscreen', '');
+      f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+      frame.appendChild(f);   // poster stays underneath as the fallback if the player cannot load
+    }
+    poster.addEventListener('click', function (e) { e.preventDefault(); load(); });
+    if (auto) {
+      if ('IntersectionObserver' in window) {
+        var io = new IntersectionObserver(function (en) { if (en[0].isIntersecting) { io.disconnect(); load(); } }, { rootMargin: '200px' });
+        io.observe(frame);
+      } else load();
+    }
+  });
 })();
