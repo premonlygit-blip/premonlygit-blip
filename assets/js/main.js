@@ -101,9 +101,11 @@
 
   /* ---- carousels: hero phone (class toggle) and customer-vouch slideshow (scroll-snap) ---- */
   var reduceMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false, addEventListener: function () {} };
-  var INTERVAL = 7000;
+  var INTERVAL = 7000;          // customer-vouch slideshow (long quotes need reading time)
+  var PHONE_INTERVAL = 4200;    // hero phone: quicker, slideshow-style
 
-  function makeCarousel(root, count, go, current) {
+  function makeCarousel(root, count, go, current, interval) {
+    var every = interval || INTERVAL;
     var prev = $('[data-prev]', root), next = $('[data-next]', root), tog = $('[data-toggle]', root);
     var dots = $$('.cdots button', root);
     var userPaused = false, hover = false, focus = false, visible = true, timer = null;
@@ -115,7 +117,7 @@
     }
     function shouldRun() { return !reduceMq.matches && !userPaused && !hover && !focus && visible && !document.hidden; }
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
-    function start() { stop(); if (shouldRun()) timer = setInterval(function () { show(current() + 1); }, INTERVAL); }
+    function start() { stop(); if (shouldRun()) timer = setInterval(function () { show(current() + 1); }, every); }
     function restart() { start(); }
 
     if (prev) prev.addEventListener('click', function () { show(current() - 1, true); });
@@ -153,7 +155,7 @@
       idx = i;
       shots.forEach(function (el, k) { el.classList.toggle('is-active', k === i); });
       quotes.forEach(function (el, k) { el.classList.toggle('is-active', k === i); });
-    }, function () { return idx; });
+    }, function () { return idx; }, PHONE_INTERVAL);
     // touch swipe on the phone (horizontal only; vertical page scrolling is untouched)
     var sx = null, sy = null, ph = $('.phone', root);
     if (ph) {
@@ -250,10 +252,12 @@
     }
   });
 
-  /* ---- "Starting at" button: opens a small menu (purchase / join server / ticket, all official Discord) ---- */
+  /* ---- "Starting at" button: opens a small menu with the one action (Proceed to purchase -> official Discord ticket).
+         Mouse: opens on hover. Touch / keyboard: tap or Enter toggles. Esc, outside click and leaving close it. ---- */
   $$('[data-price-pop]').forEach(function (pop) {
     var btn = $('[data-price-btn]', pop), menu = $('[data-price-menu]', pop);
     if (!btn || !menu) return;
+    var hoverMode = !!(window.matchMedia && window.matchMedia('(hover:hover) and (pointer:fine)').matches), tOpen = null, tClose = null;
     function set(open) {
       pop.classList.toggle('is-open', open);
       btn.setAttribute('aria-expanded', String(open));
@@ -263,10 +267,19 @@
         if (over > 0) window.scrollBy({ top: over, behavior: reduceMq.matches ? 'auto' : 'smooth' });
       }, 60);
     }
-    btn.addEventListener('click', function (e) { e.stopPropagation(); set(!pop.classList.contains('is-open')); });
+    var isOpen = function () { return pop.classList.contains('is-open'); };
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      if (hoverMode && e.detail > 0) set(true);                                // a mouse click on a hover menu keeps it open
+      else set(!isOpen());
+    });
+    if (hoverMode) {
+      pop.addEventListener('pointerenter', function () { clearTimeout(tClose); tOpen = setTimeout(function () { set(true); }, 90); });
+      pop.addEventListener('pointerleave', function () { clearTimeout(tOpen); tClose = setTimeout(function () { if (!pop.contains(document.activeElement) || document.activeElement === btn) set(false); }, 260); });
+    }
     document.addEventListener('click', function (e) { if (!pop.contains(e.target)) set(false); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop.classList.contains('is-open')) { set(false); btn.focus(); } });
-    pop.addEventListener('focusout', function (e) { if (pop.classList.contains('is-open') && e.relatedTarget && !pop.contains(e.relatedTarget)) set(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && isOpen()) { set(false); btn.focus(); } });
+    pop.addEventListener('focusout', function (e) { if (isOpen() && e.relatedTarget && !pop.contains(e.relatedTarget)) set(false); });
   });
 
   /* ---- Discord community banner: dismissible for the session ---- */
@@ -366,6 +379,31 @@
       host.addEventListener('pointerleave', function () { tx = 0; ty = 0; kick(); });
     });
   })();
+
+  // gentle 3D tilt on the large cards and the Discord banner (mouse devices only); angle per card type so text stays readable
+  (function () {
+    if (!finePointer || !motionOK) return;
+    var sets = [['.panel', 4], ['.card', 6], ['.stat', 7], ['.step', 5], ['[data-dc-banner] .dc-link', 9]];
+    sets.forEach(function (pair) {
+      $$(pair[0]).forEach(function (el) {
+        if (el.closest('.vouch-track') || el.closest('.hero .phone')) return;
+        var tgt = el.closest('[data-dc-banner]') || el, max = pair[1], raf = null, px = 0, py = 0;
+        function paint() { raf = null; tgt.style.setProperty('--try', (px * max).toFixed(2) + 'deg'); tgt.style.setProperty('--trx', (-py * max * 0.8).toFixed(2) + 'deg'); }
+        el.addEventListener('pointerenter', function () { tgt.classList.add('is-tilting'); });
+        el.addEventListener('pointermove', function (e) {
+          if (el.classList.contains('reveal')) return;                       // wait until the entrance animation has finished
+          var r = el.getBoundingClientRect();
+          px = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2));
+          py = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2));
+          if (!raf) raf = requestAnimationFrame(paint);
+        }, { passive: true });
+        el.addEventListener('pointerleave', function () {
+          px = 0; py = 0; tgt.classList.remove('is-tilting');
+          tgt.style.setProperty('--try', '0deg'); tgt.style.setProperty('--trx', '0deg');
+        });
+      });
+    });
+  })();
   // header: sliding highlight that follows the pointer/keyboard focus across the nav pill
   (function () {
     var nav = $('.nav-links'), ind = nav && $('.nav-ind', nav); if (!nav || !ind) return;
@@ -376,33 +414,46 @@
     }
     function rest() { to(cur); }
     links.forEach(function (a) {
-      a.addEventListener('pointerenter', function () { to(a); });
-      a.addEventListener('focus', function () { to(a); });
+      a.addEventListener('pointerenter', function () { nav.classList.add('is-hover'); to(a); });
+      a.addEventListener('focus', function () { nav.classList.add('is-hover'); to(a); });
     });
-    nav.addEventListener('pointerleave', rest); nav.addEventListener('focusout', rest);
+    function leave() { nav.classList.remove('is-hover'); rest(); }
+    nav.addEventListener('pointerleave', leave); nav.addEventListener('focusout', leave);
     ind.style.transition = 'none'; rest(); requestAnimationFrame(function () { requestAnimationFrame(function () { ind.style.transition = ''; }); });
     window.addEventListener('resize', rest);
   })();
 
-  // numbers count up the first time they scroll into view (only large figures; final value is always the real text)
+  // numbers count up (from 1) when they scroll into view; the Discord banner count replays each time it comes back into view.
+  // The final value is always the real text from site-config.
   (function () {
     var els = $$('[data-count-up]'); if (!els.length) return;
     function run(el) {
-      var m = /^(\D*)([\d,]+)(\D*)$/.exec(el.textContent.trim()); if (!m) return;
+      if (el._counting) return;
+      if (el._ran && !el._left) return;                        // the banner replays only after it has fully left the screen
+      el._ran = true; el._left = false;
+      var m = /^(\D*)([\d,]+)(\D*)$/.exec((el._final || el.textContent).trim()); if (!m) return;
       var end = parseInt(m[2].replace(/,/g, ''), 10); if (!(end >= 50)) return;
-      var pre = m[1], suf = m[3], t0 = null, dur = 1400;
+      el._final = el._final || el.textContent.trim(); el._counting = true;
+      var pre = m[1], suf = m[3], t0 = null, dur = parseInt(el.getAttribute('data-count-dur'), 10) || 1600;
       function step(t) {
         if (t0 === null) t0 = t;
-        var p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
-        el.textContent = pre + Math.round(end * e).toLocaleString('en-US') + suf;
-        if (p < 1) requestAnimationFrame(step);
+        var p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 2);
+        el.textContent = pre + Math.max(1, Math.round(end * e)).toLocaleString('en-US') + suf;
+        if (p < 1) requestAnimationFrame(step); else { el.textContent = el._final; el._counting = false; }
       }
-      el.textContent = pre + '0' + suf; requestAnimationFrame(step);
+      el.textContent = pre + '1' + suf; requestAnimationFrame(step);
     }
     if (!motionOK || !('IntersectionObserver' in window)) return;
     var io = new IntersectionObserver(function (en) {
-      en.forEach(function (x) { if (x.isIntersecting) { io.unobserve(x.target); run(x.target); } });
-    }, { threshold: 0.6 });
-    els.forEach(function (el) { io.observe(el); });
+      en.forEach(function (x) {
+        if (!x.isIntersecting) return;
+        if (!x.target.hasAttribute('data-count-dur')) io.unobserve(x.target);   // only the banner replays
+        run(x.target);
+      });
+    }, { threshold: 0.9, rootMargin: '0px 0px -12% 0px' });
+    var away = new IntersectionObserver(function (en) {
+      en.forEach(function (x) { if (!x.isIntersecting) x.target._left = true; });
+    }, { threshold: 0 });
+    els.forEach(function (el) { io.observe(el); if (el.hasAttribute('data-count-dur')) away.observe(el); });
   })();
 })();

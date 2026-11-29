@@ -675,10 +675,10 @@ button.price-chip:active{transform:scale(.97)}
 @keyframes chevBob{0%,100%{transform:translateY(-1.5px)}50%{transform:translateY(2px)}}
 .is-open .pc-chev{transform:rotate(180deg);background:rgba(255,255,255,.28)}
 .price-menu{margin-top:12px;padding:10px;border-radius:24px;background:rgba(10,10,10,.985);border:1px solid var(--line-2);box-shadow:0 30px 80px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.08)}
-.js .price-menu{position:absolute;left:0;top:calc(100% + 12px);z-index:40;width:min(392px,calc(100vw - 40px));margin:0;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);opacity:0;visibility:hidden;transform:translateY(-8px) scale(.97);transform-origin:26px 0;transition:opacity .2s,transform .28s var(--ease),visibility 0s .28s}
+.js .price-menu{position:absolute;left:0;top:calc(100% + 12px);z-index:40;width:min(340px,calc(100vw - 40px));margin:0;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);opacity:0;visibility:hidden;transform:translateY(-8px) scale(.97);transform-origin:26px 0;transition:opacity .2s,transform .28s var(--ease),visibility 0s .28s}
 .js .is-open .price-menu{opacity:1;visibility:visible;transform:none;transition-delay:0s}
 /* centred price rows (page heads): centre the menu under the button so it can never stick out of the viewport */
-.js .page-head .price-menu{left:50%;margin-left:calc(min(392px,calc(100vw - 40px))/-2);transform-origin:50% 0}
+.js .page-head .price-menu{left:50%;margin-left:calc(min(340px,calc(100vw - 40px))/-2);transform-origin:50% 0}
 .pm-item{display:flex;align-items:center;gap:14px;padding:12px 14px;border-radius:17px;color:#fff;transition:background .2s,transform .2s}
 .pm-item+.pm-item{margin-top:4px}
 .pm-item:hover,.pm-item:focus-visible{background:rgba(255,255,255,.09)}
@@ -701,8 +701,9 @@ button.price-chip:active{transform:scale(.97)}
 @keyframes pmIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
 /* ---------- Discord community banner ---------- */
-.dc-banner{position:relative;width:min(100%,440px);margin:34px auto 0;transition:opacity .3s,transform .3s}
-.dc-banner.is-gone{opacity:0;transform:translateY(12px) scale(.97)}
+.dc-banner{position:relative;width:min(100%,440px);margin:34px auto 0;transform:perspective(900px) rotateX(var(--trx,0deg)) rotateY(var(--try,0deg));transition:transform .55s var(--ease),opacity .3s,translate .3s,scale .3s}
+.dc-banner.is-tilting{transition:transform .12s ease-out,opacity .3s}
+.dc-banner.is-gone{opacity:0;translate:0 12px;scale:.97}
 .dc-link{position:relative;display:flex;align-items:center;gap:16px;padding:16px 18px;border-radius:26px;background:linear-gradient(180deg,rgba(28,28,28,.96),rgba(10,10,10,.96));border:1px solid rgba(255,255,255,.24);box-shadow:0 22px 56px rgba(0,0,0,.65),0 0 44px rgba(255,255,255,.07),inset 0 1px 0 rgba(255,255,255,.12);overflow:hidden;animation:dcFloat 6.5s ease-in-out infinite;transition:border-color .25s,box-shadow .25s}
 .dc-link:hover{border-color:rgba(255,255,255,.6);box-shadow:0 26px 64px rgba(0,0,0,.7),0 0 58px rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.18)}
 .dc-link::before{content:"";position:absolute;top:0;left:0;width:45%;height:100%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.16),transparent);transform:translateX(-140%) skewX(-18deg);animation:dcSweep 5.2s ease-in-out 1s infinite;pointer-events:none}
@@ -806,7 +807,7 @@ dialog.lightbox::backdrop{background:rgba(0,0,0,.92)}
   .dc-tile{width:50px;height:50px;border-radius:15px}
   .dc-count{font-size:25px}
   .dc-av{width:32px;height:32px}
-  .js .price-menu{width:min(392px,calc(100vw - 40px))}
+  .js .price-menu{width:min(340px,calc(100vw - 40px))}
   .v-sound{bottom:58px;left:10px;font-size:12.5px;padding:8px 12px 8px 10px}
 }
 @media(max-width:760px){.dc-arrow{display:none}}
@@ -819,3 +820,52 @@ dialog.lightbox::backdrop{background:rgba(0,0,0,.92)}
   .price-chip b{background:none;-webkit-text-fill-color:#fff;color:#fff}
   .js .price-menu{transition:none!important}
 }
+
+
+/* =====================================================================
+   v5 additions
+   ===================================================================== */
+/* ---------- logo a little bigger ---------- */
+.brand img{height:43px}
+.site-footer .brand img{height:40px}
+@media(max-width:760px){.brand img{height:38px}.site-footer .brand img{height:36px}}
+
+/* ---------- navbar: low-opacity golden highlight on hover / keyboard focus ---------- */
+.nav-ind{transition:transform .38s var(--ease),width .38s var(--ease),opacity .25s,background .25s,border-color .25s,box-shadow .25s}
+.nav-links.is-hover .nav-ind{background:rgba(245,183,46,.15);border-color:rgba(245,183,46,.42);box-shadow:0 0 26px rgba(245,183,46,.2)}
+.nav-links.is-hover a:hover,.nav-links.is-hover a:focus-visible{color:#FFE7A8}
+
+/* ---------- price menu: hover bridge so the pointer can travel from the button to the menu ---------- */
+.js .price-menu::before{content:"";position:absolute;left:0;right:0;top:-16px;height:16px}
+
+/* ---------- Discord banner: turns Discord-purple on hover ---------- */
+.dc-link::before{z-index:2}
+.dc-link>*{position:relative;z-index:1}
+.dc-link::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(135deg,#5865F2 0%,#4752C4 100%);opacity:0;transition:opacity .35s;pointer-events:none;z-index:0} /*keep-purple*/
+.dc-link:hover,.dc-link:focus-visible{border-color:rgba(200,206,255,.75);box-shadow:0 26px 64px rgba(0,0,0,.7),0 0 74px rgba(88,101,242,.6),inset 0 1px 0 rgba(255,255,255,.3)} /*keep-purple*/
+.dc-link:hover::after,.dc-link:focus-visible::after{opacity:1}
+.dc-link .dc-top,.dc-link .dc-sub,.dc-link .dc-count{transition:color .3s}
+.dc-link:hover .dc-top,.dc-link:hover .dc-sub,.dc-link:focus-visible .dc-top,.dc-link:focus-visible .dc-sub{color:#FFFFFF}
+.dc-link:hover .dc-tile .ic,.dc-link:focus-visible .dc-tile .ic{fill:#5865F2} /*keep-purple*/
+.dc-link:hover .dc-tile,.dc-link:focus-visible .dc-tile{box-shadow:0 8px 28px rgba(20,24,90,.55)} /*keep-purple*/
+.dc-tile .ic{transition:fill .3s}
+.dc-link:hover .dc-av,.dc-link:focus-visible .dc-av{border-color:#4752C4} /*keep-purple*/
+
+/* ---------- gentle 3D tilt on cards (mouse devices) ---------- */
+@media(hover:hover) and (pointer:fine){
+  @media(prefers-reduced-motion:no-preference){
+    .panel,.card,.stat,.step{transition:transform .55s var(--ease),border-color .3s,box-shadow .35s}
+    .panel.is-tilting,.card.is-tilting,.stat.is-tilting,.step.is-tilting{transform:perspective(1000px) translateY(-4px) rotateX(var(--trx,0deg)) rotateY(var(--try,0deg));transition:transform .12s ease-out,border-color .3s,box-shadow .35s;border-color:rgba(255,255,255,.34);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 28px 60px rgba(0,0,0,.65),0 0 34px rgba(255,255,255,.06)}
+  }
+}
+
+/* ---------- "Official purchases only" notices: gold lead phrase ---------- */
+.foot-warn b,.official-warning b{color:#F5B72E}
+.foot-warn{border-color:rgba(245,183,46,.3);border-left:3px solid rgba(245,183,46,.85)}
+.official-warning{border-left:3px solid rgba(245,183,46,.85)}
+.official-warning svg{stroke:#F5B72E}
+
+/* ---------- phone slideshow: slides glide in from the right ---------- */
+@keyframes phSlide{from{opacity:0;transform:translateX(34px)}to{opacity:1;transform:none}}
+.ph-slide.is-active,.ph-quote.is-active{animation:phSlide .6s var(--ease) both}
+@media(prefers-reduced-motion:reduce){.ph-slide.is-active,.ph-quote.is-active{animation:none!important}}
