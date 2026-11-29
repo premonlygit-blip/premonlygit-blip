@@ -194,20 +194,19 @@
     });
   });
 
-  /* ---- videos: YouTube privacy-enhanced embeds.
-         Intro video (data-intro): with site-config video.autoplayOnLoad:true it loads as the visitor scrolls near it and
-         starts muted, with no play step; otherwise it loads only after a click.
-         Every other video (e.g. the Reused Content appeal video) always loads only after the visitor presses play,
-         so nothing is requested from YouTube for it before that. ---- */
+  /* ---- videos: YouTube privacy-enhanced embeds (youtube-nocookie.com).
+         With site-config video.autoplayOnLoad:true every video loads as the visitor scrolls near it and starts MUTED with no
+         play step (browsers do not allow sound without a tap), plus a "Tap for sound" button. With the flag off, every
+         video loads only after the visitor presses play, so nothing is requested from YouTube before that. ---- */
   $$('[data-video]').forEach(function (box) {
     var id = box.getAttribute('data-id') || '';
     var V = C.video || {};
     var frame = $('.video-frame', box), poster = $('[data-video-poster]', box);
     var noteClick = $('[data-video-note-click]', box), noteAuto = $('[data-video-note-auto]', box);
     if (!frame || !poster || !/^[\w-]{11}$/.test(id)) return;
-    var intro = box.hasAttribute('data-intro');
-    var auto = intro && V.autoplayOnLoad === true;
+    var auto = V.autoplayOnLoad === true;
     var title = box.getAttribute('data-title') || 'Video';
+    var YT = 'https://www.youtube-nocookie.com';
     if (auto) {
       box.classList.add('is-auto');
       if (noteClick && noteAuto) { noteClick.hidden = true; noteAuto.hidden = false; }
@@ -215,17 +214,32 @@
       if (pimg && ap) pimg.src = ap;                       // same poster without the play button: nothing to press
       poster.setAttribute('aria-label', 'The ' + title + ' video is loading. Watch on YouTube');
     }
-    var loaded = false;
+    var loaded = false, player = null;
     function load() {
       if (loaded) return; loaded = true;
       var f = document.createElement('iframe');
-      var q = intro ? 'autoplay=1&mute=1&playsinline=1&controls=1&loop=1&playlist=' + id + '&rel=0'
-                    : 'autoplay=1&playsinline=1&controls=1&rel=0';
-      f.src = 'https://www.youtube-nocookie.com/embed/' + id + '?' + q;
+      var q = auto ? 'autoplay=1&mute=1&playsinline=1&controls=1&loop=1&playlist=' + id + '&rel=0&enablejsapi=1&origin=' + encodeURIComponent(location.origin)
+                   : 'autoplay=1&playsinline=1&controls=1&rel=0';
+      f.src = YT + '/embed/' + id + '?' + q;
       f.title = title + ' video';
       f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
       f.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
       frame.appendChild(f);   // poster stays underneath as the fallback if the player cannot load
+      player = f;
+      if (auto) addSound(f);
+    }
+    // "Tap for sound": a click on our own button is the user gesture the browser needs to un-mute the embedded player
+    function addSound(f) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.className = 'v-sound'; b.setAttribute('data-sound', '');
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9.5a4 4 0 010 5M19.5 7a8 8 0 010 10"/></svg><span>Tap for sound</span>';
+      b.setAttribute('aria-label', 'Turn on sound for the ' + title + ' video');
+      b.addEventListener('click', function () {
+        var send = function (func, args) { try { f.contentWindow.postMessage(JSON.stringify({ event: 'command', func: func, args: args || [] }), YT); } catch (e) {} };
+        send('unMute'); send('setVolume', [100]); send('playVideo');
+        b.remove();
+      });
+      frame.appendChild(b);
     }
     poster.addEventListener('click', function (e) { e.preventDefault(); load(); });
     if (auto) {
@@ -234,6 +248,38 @@
         io.observe(frame);
       } else load();
     }
+  });
+
+  /* ---- "Starting at" button: opens a small menu (purchase / join server / ticket, all official Discord) ---- */
+  $$('[data-price-pop]').forEach(function (pop) {
+    var btn = $('[data-price-btn]', pop), menu = $('[data-price-menu]', pop);
+    if (!btn || !menu) return;
+    function set(open) {
+      pop.classList.toggle('is-open', open);
+      btn.setAttribute('aria-expanded', String(open));
+      document.documentElement.classList.toggle('price-open', open);           // hides the mobile sticky bar while the menu is open
+      if (open) setTimeout(function () {                                       // make sure the whole menu is on screen
+        var r = menu.getBoundingClientRect(), over = r.bottom - (window.innerHeight - 16);
+        if (over > 0) window.scrollBy({ top: over, behavior: reduceMq.matches ? 'auto' : 'smooth' });
+      }, 60);
+    }
+    btn.addEventListener('click', function (e) { e.stopPropagation(); set(!pop.classList.contains('is-open')); });
+    document.addEventListener('click', function (e) { if (!pop.contains(e.target)) set(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && pop.classList.contains('is-open')) { set(false); btn.focus(); } });
+    pop.addEventListener('focusout', function (e) { if (pop.classList.contains('is-open') && e.relatedTarget && !pop.contains(e.relatedTarget)) set(false); });
+  });
+
+  /* ---- Discord community banner: dismissible for the session ---- */
+  $$('[data-dc-banner]').forEach(function (b) {
+    var gone = false;
+    try { gone = sessionStorage.getItem('pm_dc_banner') === '1'; } catch (e) {}
+    if (gone) { b.hidden = true; return; }
+    var x = $('.dc-close', b);
+    if (x) x.addEventListener('click', function () {
+      b.classList.add('is-gone');
+      setTimeout(function () { b.hidden = true; }, 320);
+      try { sessionStorage.setItem('pm_dc_banner', '1'); } catch (e) {}
+    });
   });
 
   /* ---- premium motion layer (all of it is optional polish; the site is complete without it) ---- */
@@ -258,7 +304,7 @@
   // scroll reveal: sections and cards ease in once as they enter the viewport
   (function () {
     if (!motionOK || !('IntersectionObserver' in window)) return;
-    var sel = '.sec-head,.page-head .wrap>*,.card,.step,.panel,.t-step,.callout,.official-warning,.final-card,.video-wrap,.featured-card,.mini-row,' +
+    var sel = '.sec-head,.page-head .wrap>*,.card,.step,.panel,.t-step,.callout,.official-warning,.final-card,.video-wrap,.featured-card,.mini-row,.stat,' +
               'details.faq,.trust li,.disclaimer-bar,.vouch,.review-group>h2,.review-group>p,.review-grid .t-card,.home-reviews .t-card';
     var els = $$(sel).filter(function (el) { return !el.closest('.hero') && !el.closest('.vouch-track') && !el.closest('.featured-card .fs-video') ; });
     if (!els.length) return;
@@ -287,7 +333,7 @@
   // cursor spotlight on cards (fine pointers only)
   (function () {
     if (!finePointer || !motionOK) return;
-    var cards = $$('.card,.step,.t-card,.panel').filter(function (el) { return !el.closest('.vouch-track'); });
+    var cards = $$('.card,.step,.t-card,.panel,.stat').filter(function (el) { return !el.closest('.vouch-track'); });
     cards.forEach(function (el) { el.classList.add('spot'); });
     document.addEventListener('pointermove', function (e) {
       var el = e.target.closest && e.target.closest('.spot'); if (!el) return;
@@ -319,5 +365,44 @@
       }, { passive: true });
       host.addEventListener('pointerleave', function () { tx = 0; ty = 0; kick(); });
     });
+  })();
+  // header: sliding highlight that follows the pointer/keyboard focus across the nav pill
+  (function () {
+    var nav = $('.nav-links'), ind = nav && $('.nav-ind', nav); if (!nav || !ind) return;
+    var links = $$('a', nav), cur = nav.querySelector('a[aria-current="page"]');
+    function to(a) {
+      if (!a) { ind.style.opacity = '0'; return; }
+      ind.style.opacity = '1'; ind.style.width = a.offsetWidth + 'px'; ind.style.transform = 'translateX(' + a.offsetLeft + 'px)';
+    }
+    function rest() { to(cur); }
+    links.forEach(function (a) {
+      a.addEventListener('pointerenter', function () { to(a); });
+      a.addEventListener('focus', function () { to(a); });
+    });
+    nav.addEventListener('pointerleave', rest); nav.addEventListener('focusout', rest);
+    ind.style.transition = 'none'; rest(); requestAnimationFrame(function () { requestAnimationFrame(function () { ind.style.transition = ''; }); });
+    window.addEventListener('resize', rest);
+  })();
+
+  // numbers count up the first time they scroll into view (only large figures; final value is always the real text)
+  (function () {
+    var els = $$('[data-count-up]'); if (!els.length) return;
+    function run(el) {
+      var m = /^(\D*)([\d,]+)(\D*)$/.exec(el.textContent.trim()); if (!m) return;
+      var end = parseInt(m[2].replace(/,/g, ''), 10); if (!(end >= 50)) return;
+      var pre = m[1], suf = m[3], t0 = null, dur = 1400;
+      function step(t) {
+        if (t0 === null) t0 = t;
+        var p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+        el.textContent = pre + Math.round(end * e).toLocaleString('en-US') + suf;
+        if (p < 1) requestAnimationFrame(step);
+      }
+      el.textContent = pre + '0' + suf; requestAnimationFrame(step);
+    }
+    if (!motionOK || !('IntersectionObserver' in window)) return;
+    var io = new IntersectionObserver(function (en) {
+      en.forEach(function (x) { if (x.isIntersecting) { io.unobserve(x.target); run(x.target); } });
+    }, { threshold: 0.6 });
+    els.forEach(function (el) { io.observe(el); });
   })();
 })();
