@@ -13,5 +13,8 @@ window.PREMONLY_SITE = {
   // See OWNER_CONFIRMATION_REQUIRED.md (consent trade-off).
   video: { autoplayOnLoad: true },
   // Optional site-wide notice (off by default). Use only for confirmed, current information.
-  notice: { enabled: false, text: "", linkText: "", url: "" }
+  notice: { enabled: false, text: "", linkText: "", url: "" },
+  // Analytics (Google Analytics 4). Empty measurementId = no analytics code, no cookies, no consent banner.
+  // Set the ID in tools/seo_config.json and rebuild, so the Privacy and Cookie pages are updated to match.
+  analytics: { measurementId: "" }
 };

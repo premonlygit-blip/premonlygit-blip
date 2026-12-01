@@ -1,4 +1,5 @@
-/* Premonly — site behaviour. No analytics, no ad pixels, no third-party requests. */
+/* Premonly — site behaviour. No ad pixels. Google Analytics 4 exists in this file but stays OFF (no request, no cookie, no banner) unless
+   site-config.js carries analytics.measurementId; even then it loads only after the visitor presses Accept. */
 (function () {
   'use strict';
   var C = window.PREMONLY_SITE || {};
@@ -55,6 +56,8 @@
       btn.setAttribute('aria-expanded', String(open));
       btn.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
       nav.hidden = !open;
+      if (open) { var hb = document.querySelector('.site-header').getBoundingClientRect().bottom; document.documentElement.style.setProperty('--hdr', Math.max(0, Math.round(hb)) + 'px'); }
+      document.documentElement.classList.toggle('menu-open', open);   // v6: full-screen sheet, page scroll locked
     };
     btn.addEventListener('click', function () { setMenu(btn.getAttribute('aria-expanded') !== 'true'); });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { setMenu(false); btn.focus(); } });
@@ -455,5 +458,99 @@
       en.forEach(function (x) { if (!x.isIntersecting) x.target._left = true; });
     }, { threshold: 0 });
     els.forEach(function (el) { io.observe(el); if (el.hasAttribute('data-count-dur')) away.observe(el); });
+  })();
+
+  /* ---- Analytics (GA4) behind consent. OFF by default. ---- */
+  (function () {
+    var cfg = (C.analytics && typeof C.analytics.measurementId === 'string') ? C.analytics.measurementId.trim() : '';
+    if (!/^G-[A-Z0-9]{6,12}$/.test(cfg)) return;               // not configured: nothing is loaded, stored or shown
+    var KEY = 'pm_consent_v1', started = false, on = false;
+    function read() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
+    function write(v) { try { localStorage.setItem(KEY, v); } catch (e) {} }
+    function gtag() { (window.dataLayer = window.dataLayer || []).push(arguments); }   // pushes `arguments`, as Google's snippet does; first called only after consent
+
+    function start() {                                          // "basic" consent mode: the Google tag is not requested until consent
+      if (started) return; started = true;
+      gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied', wait_for_update: 500 });
+      gtag('consent', 'update', { analytics_storage: 'granted' });   // advertising storage, ad user data and ad personalization stay denied
+      gtag('js', new Date());
+      var s = document.createElement('script'); s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(cfg);
+      document.head.appendChild(s);
+      gtag('config', cfg, { allow_google_signals: false, allow_ad_personalization_signals: false });
+    }
+    function wipe() {                                           // remove Google Analytics cookies on withdrawal
+      var host = location.hostname, bare = host.replace(/^www\./, ''), doms = [host, '.' + host, '.' + bare, bare];
+      document.cookie.split(';').forEach(function (c) {
+        var n = c.split('=')[0].trim();
+        if (!/^_ga(_|$)/.test(n) && n !== '_gid' && n !== '_gat') return;
+        doms.forEach(function (d) { document.cookie = n + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; domain=' + d; });
+        document.cookie = n + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+      });
+    }
+    function grant() { on = true; start(); if (started) gtag('consent', 'update', { analytics_storage: 'granted' }); window['ga-disable-' + cfg] = false; }
+    function deny() { on = false; window['ga-disable-' + cfg] = true; if (started) gtag('consent', 'update', { analytics_storage: 'denied' }); wipe(); }
+
+    function hideBanner() { var b = document.getElementById('pmConsent'); if (b) b.remove(); }
+    function showBanner() {
+      if (document.getElementById('pmConsent')) return;
+      var d = document.createElement('div');
+      d.id = 'pmConsent'; d.className = 'consent'; d.setAttribute('role', 'dialog');
+      d.setAttribute('aria-labelledby', 'pmConsentT'); d.setAttribute('aria-describedby', 'pmConsentD');
+      d.innerHTML = '<div class="as-h3" id="pmConsentT">Analytics cookies</div>' +
+        '<p id="pmConsentD">We would like to use Google Analytics to count visits and see which pages and buttons are used. It sets cookies only if you accept, and nothing is sent to Google before you choose. <a href="/cookies/">Cookie Policy</a></p>' +
+        '<div class="cta-row"><button type="button" class="btn btn-ghost btn-sm" data-choice="denied">Reject</button>' +
+        '<button type="button" class="btn btn-ghost btn-sm" data-choice="granted">Accept analytics</button></div>';
+      d.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-choice]'); if (!b) return;
+        var v = b.getAttribute('data-choice'); write(v); hideBanner();
+        if (v === 'granted') grant(); else deny();
+      });
+      document.body.insertBefore(d, document.body.firstChild);
+    }
+    $$('[data-cookie-settings]').forEach(function (b) { b.hidden = false; b.addEventListener('click', showBanner); });
+
+    var saved = read();
+    if (saved === 'granted') grant(); else if (saved === 'denied') { on = false; } else showBanner();
+
+    /* ---- events: sent only while analytics is accepted ---- */
+    var WHERE = [['.mobile-nav', 'mobile_menu'], ['.site-header', 'header'], ['[data-price-menu]', 'price_menu'], ['[data-dc-banner]', 'discord_banner'],
+                 ['.sticky-cta', 'sticky_bar'], ['.hero', 'hero'], ['.featured-card', 'appeal_feature'], ['.art-cta', 'article_cta'],
+                 ['.final', 'final_cta'], ['.stat', 'stats'], ['.site-footer', 'footer']];
+    function where(a) { for (var i = 0; i < WHERE.length; i++) if (a.closest(WHERE[i][0])) return WHERE[i][1]; return 'page_body'; }
+    function send(name, params) { if (!on || !started) return; params = params || {}; params.page_path = location.pathname; gtag('event', name, params); }
+    function onClick(e) {
+      if (!on || (e.type === 'auxclick' && e.button !== 1)) return;
+      var a = e.target.closest && e.target.closest('a'); if (!a) return;
+      var loc = where(a), txt = (a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60), href = a.getAttribute('href') || '';
+      if (a.hasAttribute('data-discord')) {
+        send('discord_click', { link_location: loc, link_text: txt });
+        if (a.classList.contains('pm-main')) send('purchase_intent', { link_location: loc });
+        var t = (a.getAttribute('data-track') || '').split(':');
+        if (t[0] === 'service' && t[1]) send('service_cta_click', { service: t[1], link_location: loc });
+        else if (t[0] === 'article' && t[1]) send('article_cta_click', { article: t[1], link_location: loc });
+      } else if (/\.pdf($|[?#])/i.test(href)) send('buyer_guide_download', { link_text: txt });
+      else if (a.hasAttribute('data-mail')) send('email_click', { link_location: loc });
+    }
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('auxclick', onClick, true);
+  })();
+
+  /* ---- v6: mobile sticky CTA only when it adds something ----
+     Hidden while the page's own main buttons (hero / page head) are on screen, and again once the final call-to-action
+     or the footer is visible, so the same purple button is never shown twice. */
+  (function () {
+    var bar = document.querySelector('.sticky-cta'); if (!bar || !('IntersectionObserver' in window)) return;
+    var root = document.documentElement;
+    var top = document.querySelector('.hero .cta-row, .page-head .cta-row, .ch-hero .cta-row');
+    var end = [].slice.call(document.querySelectorAll('.final, .site-footer'));
+    var topOn = !!top, endOn = false, scrolled = false;
+    function upd() { root.classList.toggle('sticky-show', !topOn && !endOn && (top ? true : scrolled)); }
+    if (top) new IntersectionObserver(function (es) { es.forEach(function (e) { topOn = e.isIntersecting || e.boundingClientRect.top > 0; }); upd(); }).observe(top);
+    var seen = new Map();
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { seen.set(e.target, e.isIntersecting); }); endOn = false; seen.forEach(function (v) { if (v) endOn = true; }); upd(); });
+    end.forEach(function (el) { io.observe(el); });
+    if (!top) window.addEventListener('scroll', function () { var s = window.scrollY > 520; if (s !== scrolled) { scrolled = s; upd(); } }, { passive: true });
+    upd();
   })();
 })();
