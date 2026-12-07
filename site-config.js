@@ -1,7 +1,7 @@
 /* Premonly site configuration. Edit values here; no rebuild needed.
    Everything marked OWNER TO CONFIRM must be verified before launch. */
 window.PREMONLY_SITE = {
-  discordUrl: "https://discord.gg/586gjyVFgh",
+  discordUrl: "https://discord.gg/vHFhXNVA8U",
   supportEmail: "support@premonly.com",
   // OWNER TO CONFIRM: starting price and currency. If confirmed is not true, every price callout is hidden.
   startingPrice: { amount: 350, currency: "USD", confirmed: true },
