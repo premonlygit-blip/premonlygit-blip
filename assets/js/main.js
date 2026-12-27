@@ -539,22 +539,6 @@
     document.addEventListener('auxclick', onClick, true);
   })();
 
-  /* ---- homepage: the order card follows the mouse a little (depth effect). Desktop mouse only, never with reduced motion. ---- */
-  (function () {
-    var hero = $('.px-hero'), card = $('.px-3d'); if (!hero || !card) return;
-    var ok = window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 861px)');
-    var still = window.matchMedia('(prefers-reduced-motion: reduce)');
-    hero.addEventListener('pointermove', function (e) {
-      if (!ok.matches || still.matches) return;
-      var r = card.getBoundingClientRect();
-      var x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2)));
-      var y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (window.innerHeight / 2)));
-      card.style.setProperty('--ry', (-11 + x * 8).toFixed(2) + 'deg');
-      card.style.setProperty('--rx', (5 - y * 6).toFixed(2) + 'deg');
-    });
-    hero.addEventListener('pointerleave', function () { card.style.removeProperty('--ry'); card.style.removeProperty('--rx'); });
-  })();
-
   /* ---- homepage: "How buying works" scroll story. The step nearest the middle of the screen lights up,
      the example card on the right follows it, and the rail fills as you scroll. Without JS every step is shown. ---- */
   (function () {
