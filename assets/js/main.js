@@ -539,6 +539,15 @@
     document.addEventListener('auxclick', onClick, true);
   })();
 
+  /* ---- pause decorative loops while they are off screen ---- */
+  (function () {
+    if (!('IntersectionObserver' in window)) return;
+    var els = $$('.lx-strip, .price-chip, .lx-hero, .lx-blob, .px-hero, .video-wrap');
+    if (!els.length) return;
+    var io = new IntersectionObserver(function (es) { es.forEach(function (e) { e.target.classList.toggle('anim-off', !e.isIntersecting); }); });
+    els.forEach(function (el) { io.observe(el); });
+  })();
+
   /* ---- homepage: "How buying works" scroll story. The step nearest the middle of the screen lights up,
      the example card on the right follows it, and the rail fills as you scroll. Without JS every step is shown. ---- */
   (function () {
