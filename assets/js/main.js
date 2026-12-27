@@ -6,6 +6,9 @@
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
+  /* ---- seasonal extras with an end date (e.g. the Christmas hat on the logo) disappear by themselves after data-until ---- */
+  $$('[data-until]').forEach(function (el) { var t = Date.parse(el.getAttribute('data-until')); if (t && Date.now() > t && el.parentNode) el.parentNode.removeChild(el); });
+
   /* ---- config: Discord link, support email, starting price ---- */
   var okDiscord = /^https:\/\/(discord\.gg|discord\.com)\//;
   var discord = (typeof C.discordUrl === 'string' && okDiscord.test(C.discordUrl)) ? C.discordUrl : null;
@@ -536,14 +539,42 @@
     document.addEventListener('auxclick', onClick, true);
   })();
 
+  /* ---- homepage: "How buying works" scroll story. The step nearest the middle of the screen lights up,
+     the example card on the right follows it, and the rail fills as you scroll. Without JS every step is shown. ---- */
+  (function () {
+    var ol = $('.px-steps'); if (!ol) return;
+    var items = [].slice.call(ol.querySelectorAll('.px-st')), pns = $$('.px-pn'), rail = $('.px-rail i'), num = $('[data-px-num]');
+    var cur = 0, ticking = false;
+    function set(a) {
+      if (a === cur) return; cur = a;
+      items.forEach(function (li, i) { li.classList.toggle('is-on', i === a); });
+      pns.forEach(function (p, i) { p.classList.toggle('is-on', i === a); p.classList.toggle('is-past', i < a); });
+      if (num) num.textContent = a + 1;
+    }
+    function upd() {
+      ticking = false;
+      var mid = (window.innerHeight || 800) * 0.55, r = ol.getBoundingClientRect();
+      var f = Math.max(0, Math.min(1, (mid - r.top) / Math.max(1, r.height)));
+      if (rail && window.matchMedia('(min-width: 861px)').matches) rail.style.height = (8 + f * 92).toFixed(2) + '%';
+      else if (rail) rail.style.removeProperty('height');
+      var a = 0;
+      items.forEach(function (li, i) { if (li.getBoundingClientRect().top + 120 < mid) a = i; });
+      set(a);
+    }
+    function req() { if (!ticking) { ticking = true; requestAnimationFrame(upd); } }
+    window.addEventListener('scroll', req, { passive: true });
+    window.addEventListener('resize', req);
+    upd();
+  })();
+
   /* ---- v6: mobile sticky CTA only when it adds something ----
      Hidden while the page's own main buttons (hero / page head) are on screen, and again once the final call-to-action
      or the footer is visible, so the same purple button is never shown twice. */
   (function () {
     var bar = document.querySelector('.sticky-cta'); if (!bar || !('IntersectionObserver' in window)) return;
     var root = document.documentElement;
-    var top = document.querySelector('.hero .cta-row, .page-head .cta-row, .ch-hero .cta-row');
-    var end = [].slice.call(document.querySelectorAll('.final, .site-footer'));
+    var top = document.querySelector('.hero .cta-row, .page-head .cta-row, .ch-hero .cta-row, .px-hero .px-btns');
+    var end = [].slice.call(document.querySelectorAll('.final, .px-cta, .site-footer'));
     var topOn = !!top, endOn = false, scrolled = false;
     function upd() { root.classList.toggle('sticky-show', !topOn && !endOn && (top ? true : scrolled)); }
     if (top) new IntersectionObserver(function (es) { es.forEach(function (e) { topOn = e.isIntersecting || e.boundingClientRect.top > 0; }); upd(); }).observe(top);
