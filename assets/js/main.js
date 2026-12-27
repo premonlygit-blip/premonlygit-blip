@@ -539,11 +539,29 @@
     document.addEventListener('auxclick', onClick, true);
   })();
 
+  /* ---- homepage: the order card follows the mouse a little (depth effect). Desktop mouse only, never with reduced motion. ---- */
+  (function () {
+    var hero = $('.px-hero'), card = $('.px-3d'); if (!hero || !card) return;
+    var ok = window.matchMedia('(hover: hover) and (pointer: fine) and (min-width: 861px)');
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)');
+    hero.addEventListener('pointermove', function (e) {
+      if (!ok.matches || still.matches) return;
+      var r = card.getBoundingClientRect();
+      var x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (window.innerWidth / 2)));
+      var y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (window.innerHeight / 2)));
+      card.style.setProperty('--ry', (-11 + x * 8).toFixed(2) + 'deg');
+      card.style.setProperty('--rx', (5 - y * 6).toFixed(2) + 'deg');
+    });
+    hero.addEventListener('pointerleave', function () { card.style.removeProperty('--ry'); card.style.removeProperty('--rx'); });
+  })();
+
   /* ---- homepage: "How buying works" scroll story. The step nearest the middle of the screen lights up,
      the example card on the right follows it, and the rail fills as you scroll. Without JS every step is shown. ---- */
   (function () {
     var ol = $('.px-steps'); if (!ol) return;
     var items = [].slice.call(ol.querySelectorAll('.px-st')), pns = $$('.px-pn'), rail = $('.px-rail i'), num = $('[data-px-num]');
+    var snake = $('.px-snake'), snakeLine = snake && snake.querySelector('.px-snake-line'), snakeHead = snake && snake.querySelector('.px-snake-head');
+    var snakeLen = snakeLine ? snakeLine.getTotalLength() : 0;
     var cur = 0, ticking = false;
     function set(a) {
       if (a === cur) return; cur = a;
@@ -557,6 +575,14 @@
       var f = Math.max(0, Math.min(1, (mid - r.top) / Math.max(1, r.height)));
       if (rail && window.matchMedia('(min-width: 861px)').matches) rail.style.height = (8 + f * 92).toFixed(2) + '%';
       else if (rail) rail.style.removeProperty('height');
+      if (snake && snake.offsetWidth) {
+        var sr = snake.getBoundingClientRect();
+        var fs = Math.max(0, Math.min(1, (mid - sr.top) / Math.max(1, sr.height)));
+        snakeLine.style.strokeDashoffset = (1 - fs).toFixed(4);
+        var pt = snakeLine.getPointAtLength(fs * snakeLen);
+        snakeHead.style.transform = 'translate(' + (pt.x * sr.width / 120).toFixed(1) + 'px,' + (pt.y * sr.height / 2200).toFixed(1) + 'px)';
+        snakeHead.style.opacity = fs > 0 && fs < 1 ? '1' : '0';
+      }
       var a = 0;
       items.forEach(function (li, i) { if (li.getBoundingClientRect().top + 120 < mid) a = i; });
       set(a);
